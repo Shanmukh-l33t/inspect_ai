@@ -553,3 +553,67 @@ async def test_user_and_tool_result_multiple_internal_blocks(tool_result: bool) 
         ContentText(text="first", internal={"a": 1}),
         ContentText(text="second", internal={"b": 2}),
     ]
+
+
+_SEARCH_RESULT: dict[str, Any] = {
+    "type": "search_result",
+    "source": "https://example.com/doc",
+    "title": "Example Doc",
+    "content": [
+        {"type": "text", "text": "first passage"},
+        {"type": "text", "text": "second passage"},
+    ],
+}
+
+
+def _search_result_texts(contents: Any) -> list[str]:
+    return [c.text for c in contents]
+
+
+@pytest.mark.anyio
+async def test_search_result_block_in_user_message() -> None:
+    messages = await messages_from_anthropic_input(
+        [{"role": "user", "content": [cast(Any, _SEARCH_RESULT)]}], tools=[]
+    )
+    assert len(messages) == 1
+    assert isinstance(messages[0], ChatMessageUser)
+    assert _search_result_texts(messages[0].content) == [
+        "Example Doc\nhttps://example.com/doc",
+        "first passage",
+        "second passage",
+    ]
+
+
+@pytest.mark.anyio
+async def test_search_result_block_in_tool_result() -> None:
+    messages = await messages_from_anthropic_input(
+        [
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "tool_use", "id": "t1", "name": "search", "input": {}}
+                ],
+            },
+            {
+                "role": "user",
+                "content": [
+                    cast(
+                        Any,
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "t1",
+                            "content": [_SEARCH_RESULT],
+                        },
+                    )
+                ],
+            },
+        ],
+        tools=[],
+    )
+    tool_message = messages[-1]
+    assert isinstance(tool_message, ChatMessageTool)
+    assert _search_result_texts(tool_message.content) == [
+        "Example Doc\nhttps://example.com/doc",
+        "first passage",
+        "second passage",
+    ]

@@ -600,7 +600,10 @@ async def messages_from_anthropic_input(
                 messages.append(ChatMessageUser(content=param["content"]))
             else:
                 pending_user_content: list[
-                    TextBlockParam | ImageBlockParam | DocumentBlockParam
+                    TextBlockParam
+                    | ImageBlockParam
+                    | DocumentBlockParam
+                    | SearchResultBlockParam
                 ] = []
 
                 def flush_pending_user_content() -> None:
@@ -648,6 +651,7 @@ async def messages_from_anthropic_input(
                         c["type"] == "text"
                         or c["type"] == "image"
                         or c["type"] == "document"
+                        or c["type"] == "search_result"
                     ):
                         pending_user_content.append(c)
                     else:
@@ -736,6 +740,16 @@ def content_block_to_contents(
                 return content_block_to_contents(list(c)[0])
         else:
             raise RuntimeError(f"Unsupported document source type: {source['type']}")
+    elif block["type"] == "search_result":
+        # title and source lead so the model keeps the provenance of the text
+        return [
+            ContentText(text=f"{block['title']}\n{block['source']}"),
+            *(
+                content
+                for text_block in block["content"]
+                for content in content_block_to_contents(text_block)
+            ),
+        ]
     else:
         raise RuntimeError(f"Unsupported content block type: {block['type']}")
 
