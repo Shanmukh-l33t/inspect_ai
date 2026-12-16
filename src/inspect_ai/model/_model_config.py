@@ -76,7 +76,11 @@ def model_to_model_config(model: Model) -> ModelConfig:
     return ModelConfig(
         model=str(model),
         config=model.config,
-        base_url=model.api.base_url,
+        # `api.base_url` is None until a vLLM model resolves its server on the
+        # first request, and the log header is written before that; the URL the
+        # caller gave is kept so a retry rebuilds the role against the same
+        # server (#7377).
+        base_url=model.api.base_url or model.explicit_base_url,
         args=model_args_without_auth(model.model_args),
     )
 

@@ -13,7 +13,7 @@ from inspect_ai.model import (
     GenerateConfig,
     get_model,
 )
-from inspect_ai.model._model_config import model_to_model_config
+from inspect_ai.model._model_config import model_config_to_model, model_to_model_config
 from inspect_ai.model._model_data.model_data import ModelInfo
 from inspect_ai.model._model_info import _get_model_info_direct, set_model_info
 from inspect_ai.model._providers.vllm import (
@@ -503,3 +503,21 @@ def test_redacted_base_url_is_kept_for_the_log(
         "vllm/org/model", base_url=base_url, lazy_init=lazy_init, memoize=False
     )
     assert model_to_model_config(model).base_url == base_url
+
+
+def test_explicit_base_url_is_recorded_before_any_request() -> None:
+    # A vLLM model keeps the URL in `_init_base_url` and leaves `api.base_url`
+    # None until its first request, so a model role logged before then lost the
+    # URL and `eval-retry` rebuilt the role against VLLM_BASE_URL or a new local
+    # server (#7377).
+    base_url = "http://localhost:8765/judge/v1"
+    model = get_model(
+        "vllm/org/judge", base_url=base_url, lazy_init=True, memoize=False
+    )
+    assert model.api.base_url is None
+
+    config = model_to_model_config(model)
+    assert config.base_url == base_url
+
+    rebuilt = model_config_to_model(config)
+    assert rebuilt.explicit_base_url == base_url
